@@ -1,0 +1,138 @@
+name: dby-w09 iPadOS images
+
+on:
+  workflow_dispatch:
+    inputs:
+      xcode:
+        description: "Xcode version on the macos-26 image"
+        required: true
+        default: "26.6"
+      steps:
+        description: "Extra steps included"
+        type: choice
+        options:
+          - full
+        default: full
+
+permissions:
+  contents: read
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_NO_INSTALL_CLEANUP: 1
+  HOMEBREW_NO_ENV_HINTS: 1
+  DEVELOPER_DIR: /Applications/Xcode_${{ inputs.xcode }}.app/Contents/Developer
+  UNIXNU_DEVICE: ${{ github.workspace }}/device
+  UNIXNU_UEFI: ${{ github.workspace }}/uefi
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 360
+    steps:
+      - name: Check out UniXNU (fork)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Check out the device repository
+        uses: actions/checkout@v4
+        with:
+          repository: WQSQW/UniXNU-dby_w09
+          ref: main
+          path: device
+          submodules: recursive
+
+      - name: Check out the UEFI repository
+        uses: actions/checkout@v4
+        with:
+          repository: WQSQW/uefi-dby_w09
+          ref: main
+          path: uefi
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install host tools
+        run: |
+          brew install llvm lld mtools dtc cmake ninja pkgconf bison rustup zstd openssl@3 blacktop/tap/ipsw
+          if ! command -v unifdef >/dev/null; then
+            brew install unifdef
+            echo "$(brew --prefix unifdef)/bin" >> "$GITHUB_PATH"
+          fi
+          if [ -d "$(brew --prefix rustup)/bin" ]; then
+            echo "$(brew --prefix rustup)/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Configure and fetch
+        run: |
+          ./unixnu defconfig dby_w09_defconfig -D ../device
+          ./unixnu fetch
+          ./unixnu status | head -40
+
+      - name: Build kernel
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./unixnu build kernel -D ../device
+
+      - name: Build package
+        run: ./unixnu build package -D ../device
+
+      - name: Build firmware
+        run: ./unixnu build firmware -D ../device --uefi ../uefi
+
+      - name: Build userdata
+        run: ./unixnu build userdata -D ../device
+
+      - name: Build payload
+        run: ./unixnu build payload -D ../device --uefi ../uefi
+
+      - name: Pack boot image (firmware tree)
+        run: |
+          cd ../uefi
+          python3 build_uefi.py -d dby_w09
+
+      - name: Collect images
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/artifacts"
+          OUT=$(ls -d out/dby-w09/ipados-17.7.11-21H461/dby_w09 2>/dev/null || true)
+          echo "OUT=$OUT"
+          if [ -n "$OUT" ]; then
+            [ -f "$OUT/kernel/kernel.macho" ] && cp "$OUT/kernel/kernel.macho" "$RUNNER_TEMP/artifacts/"
+            [ -f "$OUT/payload/payload.img" ] && cp "$OUT/payload/payload.img" "$RUNNER_TEMP/artifacts/"
+            [ -f "$OUT/userdata/userdata-root.img" ] && cp "$OUT/userdata/userdata-root.img" "$RUNNER_TEMP/artifacts/"
+            [ -f "$OUT/userdata/userdata-root.json" ] && cp "$OUT/userdata/userdata-root.json" "$RUNNER_TEMP/artifacts/"
+            [ -f "$OUT/payload/payload.json" ] && cp "$OUT/payload/payload.json" "$RUNNER_TEMP/artifacts/"
+          fi
+          find ../uefi -maxdepth 3 -name 'Mu-*.img' -exec cp {} "$RUNNER_TEMP/artifacts/" \; 2>/dev/null || true
+          ls -la "$RUNNER_TEMP/artifacts"
+
+      - name: Upload images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dby-w09-images-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/artifacts/*
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload build logs
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/build-logs"
+          find out -maxdepth 4 -name '*.log' -exec cp {} "$RUNNER_TEMP/build-logs/" \; 2>/dev/null || true
+          ls -la "$RUNNER_TEMP/build-logs" | head -20
+
+      - name: Upload the build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dby-w09-logs-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/build-logs/*.log
+          if-no-files-found: warn
+          retention-days: 7
