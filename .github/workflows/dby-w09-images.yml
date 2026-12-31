@@ -39,7 +39,7 @@ jobs:
       - name: Check out the device repository
         uses: actions/checkout@v4
         with:
-          repository: WQSQW/UniXNU-dby_w09
+          repository: Kobe24nb/UniXNU-dby_w09
           ref: main
           path: device
           submodules: recursive
