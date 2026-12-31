@@ -6,7 +6,7 @@ on:
       xcode:
         description: "Xcode version on the macos-26 image"
         required: true
-        default: "26.3"
+        default: "26.6"
       steps:
         description: "Extra steps included"
         type: choice
@@ -27,7 +27,7 @@ env:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 360
     steps:
       - name: Check out UniXNU (fork)
@@ -136,5 +136,6 @@ jobs:
           path: ${{ runner.temp }}/build-logs/*.log
           if-no-files-found: warn
           retention-days: 7
+
 
 
