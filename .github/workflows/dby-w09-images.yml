@@ -70,30 +70,30 @@ jobs:
 
       - name: Configure and fetch
         run: |
-          ./unixnu defconfig dby_w09_defconfig -D ../device
+          ./unixnu defconfig dby_w09_defconfig -D "$UNIXNU_DEVICE"
           ./unixnu fetch
           ./unixnu status | head -40
 
       - name: Build kernel
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: ./unixnu build kernel -D ../device
+        run: ./unixnu build kernel -D "$UNIXNU_DEVICE"
 
       - name: Build package
-        run: ./unixnu build package -D ../device
+        run: ./unixnu build package -D "$UNIXNU_DEVICE"
 
       - name: Build firmware
-        run: ./unixnu build firmware -D ../device --uefi ../uefi
+        run: ./unixnu build firmware -D "$UNIXNU_DEVICE" --uefi "$UNIXNU_UEFI"
 
       - name: Build userdata
-        run: ./unixnu build userdata -D ../device
+        run: ./unixnu build userdata -D "$UNIXNU_DEVICE"
 
       - name: Build payload
-        run: ./unixnu build payload -D ../device --uefi ../uefi
+        run: ./unixnu build payload -D "$UNIXNU_DEVICE" --uefi "$UNIXNU_UEFI"
 
       - name: Pack boot image (firmware tree)
         run: |
-          cd ../uefi
+          cd "$UNIXNU_UEFI"
           python3 build_uefi.py -d dby_w09
 
       - name: Collect images
@@ -109,7 +109,7 @@ jobs:
             [ -f "$OUT/userdata/userdata-root.json" ] && cp "$OUT/userdata/userdata-root.json" "$RUNNER_TEMP/artifacts/"
             [ -f "$OUT/payload/payload.json" ] && cp "$OUT/payload/payload.json" "$RUNNER_TEMP/artifacts/"
           fi
-          find ../uefi -maxdepth 3 -name 'Mu-*.img' -exec cp {} "$RUNNER_TEMP/artifacts/" \; 2>/dev/null || true
+          find "$UNIXNU_UEFI" -maxdepth 3 -name 'Mu-*.img' -exec cp {} "$RUNNER_TEMP/artifacts/" \; 2>/dev/null || true
           ls -la "$RUNNER_TEMP/artifacts"
 
       - name: Upload images
@@ -136,3 +136,4 @@ jobs:
           path: ${{ runner.temp }}/build-logs/*.log
           if-no-files-found: warn
           retention-days: 7
+
